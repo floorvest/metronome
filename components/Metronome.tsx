@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import {
   init,
   start,
@@ -10,6 +10,7 @@ import {
   setMuted,
 } from "../utils/AudioEngine";
 import { recordTap, resetTaps } from "../utils/TapTempo";
+import { addHistory, getSettings, getUser, saveSettings } from "../utils/auth";
 
 type TimeSignature = "4/4" | "3/4" | "2/4" | "6/8";
 
@@ -178,7 +179,60 @@ export default function Metronome() {
   const isRunningRef = useRef(isRunning);
   isRunningRef.current = isRunning;
 
+  const bpmRef = useRef(bpm);
+  bpmRef.current = bpm;
+  const sigRef = useRef(sig);
+  sigRef.current = sig;
+  const sessionStartRef = useRef<number | null>(null);
+
   const [initialised, setInitialised] = useState(false);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+
+  // Restore the last-used tempo and time signature (kept across page visits).
+  useEffect(() => {
+    const saved = getSettings();
+    if (saved) {
+      if (Number.isFinite(saved.bpm)) {
+        setBpm(Math.max(20, Math.min(300, saved.bpm)));
+      }
+      if (saved.timeSignature in SIG_MAP) {
+        setSig(saved.timeSignature as TimeSignature);
+      }
+    }
+    setSettingsLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    saveSettings({ bpm, timeSignature: sig });
+  }, [bpm, sig, settingsLoaded]);
+
+  // Save the current practice session to the logged-in user's history.
+  const recordSession = useCallback(() => {
+    const startedAt = sessionStartRef.current;
+    sessionStartRef.current = null;
+    if (startedAt === null) return;
+    const user = getUser();
+    if (!user) return;
+    const durationSec = Math.round((Date.now() - startedAt) / 1000);
+    if (durationSec < 3) return;
+    addHistory(user, {
+      startedAt,
+      durationSec,
+      bpm: bpmRef.current,
+      timeSignature: sigRef.current,
+    });
+  }, []);
+
+  // Record a running session if the user navigates away.
+  useEffect(() => {
+    return () => {
+      if (isRunningRef.current) {
+        stop();
+        recordSession();
+      }
+    };
+  }, [recordSession]);
 
   const handleInit = useCallback(() => {
     if (!initialised) {
@@ -204,13 +258,15 @@ export default function Metronome() {
     handleInit();
     if (isRunning) {
       stop();
+      recordSession();
       setIsRunning(false);
     } else {
       resetTaps();
       start(bpm, SIG_MAP[sig], onBeat, onStop);
+      sessionStartRef.current = Date.now();
       setIsRunning(true);
     }
-  }, [isRunning, bpm, sig, onBeat, onStop, handleInit]);
+  }, [isRunning, bpm, sig, onBeat, onStop, handleInit, recordSession]);
 
   const handleBpmChange = useCallback((newBpm: number) => {
     const clamped = Math.max(20, Math.min(300, newBpm));
