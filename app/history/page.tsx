@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import SiteNav from "../../components/SiteNav";
 import {
+  AUTH_EVENT,
   clearHistory,
   getHistory,
   getUser,
@@ -22,10 +23,19 @@ export default function HistoryPage() {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
 
   useEffect(() => {
-    const u = getUser();
-    setUser(u);
-    if (u) setEntries(getHistory(u));
-    setReady(true);
+    const sync = () => {
+      const u = getUser();
+      setUser(u);
+      setEntries(u ? getHistory(u) : []);
+      setReady(true);
+    };
+    sync();
+    window.addEventListener(AUTH_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(AUTH_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
   }, []);
 
   const linkStyle = { color: "#facc15" };

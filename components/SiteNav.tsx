@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { getUser, logout } from "../utils/auth";
+import { AUTH_EVENT, getUser, logout } from "../utils/auth";
 
 const styles = {
   nav: {
@@ -51,7 +51,14 @@ export default function SiteNav() {
   const [user, setUser] = useState<string | null>(null);
 
   useEffect(() => {
-    setUser(getUser());
+    const sync = () => setUser(getUser());
+    sync();
+    window.addEventListener(AUTH_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(AUTH_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
   }, []);
 
   return (
@@ -69,13 +76,7 @@ export default function SiteNav() {
         {user ? (
           <>
             <span style={styles.user}>{user}</span>
-            <button
-              style={styles.button}
-              onClick={() => {
-                logout();
-                setUser(null);
-              }}
-            >
+            <button style={styles.button} onClick={() => logout()}>
               Log out
             </button>
           </>
